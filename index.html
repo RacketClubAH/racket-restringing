@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#003087">
@@ -490,7 +491,7 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
     </div>
     <label class="stock-visibility">
       <input type="checkbox" id="showOutOfStock">
-      <span><strong>Show out-of-stock strings to customers</strong><small>When switched off, unavailable strings disappear completely from the customer catalogue.</small></span>
+      <span><strong>Allow customers to see out-of-stock strings</strong><small>When switched off, unavailable strings disappear completely from the customer catalogue.</small></span>
     </label>
     <div class="endpoint-status" id="stockStatus"></div>
     <div class="stock-list" id="stockList"></div>
@@ -518,13 +519,13 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
     </div>
 
     <div class="endpoint-box">
-      <label class="field" style="margin-top:0"><span>Google Apps Script web app URL</span><input class="ctl" id="endpoint" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <div class="step-no upper">Google Sheets connection</div>
+      <p class="small-note" style="margin:8px 0 12px">The GitHub Pages app connects to the Google Apps Script API configured near the top of index.html. Use the same GitHub Pages link on the reception PC and the tablet.</p>
       <label class="field"><span>Staff sync key</span><input class="ctl" id="adminKey" type="password" autocomplete="off" placeholder="Enter the key configured in Apps Script"></label>
       <div class="endpoint-status" id="endpointStatus"></div>
       <div class="staff-actions">
         <button class="btn secondary" id="saveAdminKey">Save staff key</button>
-        <button class="btn secondary" id="testEndpoint">Test</button>
-        <button class="btn secondary" id="copySetup">Setup link</button>
+        <button class="btn secondary" id="testEndpoint">Test connection</button>
       </div>
     </div>
   </aside>
@@ -617,10 +618,13 @@ const KIND_LABEL={
   'syn':'Synthetic gut'
 };
 const BRANDS_KEYS=Object.keys(BRANDS);
-const ENDPOINT_KEY='ah-restring-endpoint-v3';
 const STOCK_KEY='ah-restring-stock-v3';
 const SETTINGS_KEY='ah-restring-settings-v1';
 const ADMIN_KEY_STORAGE='ah-restring-admin-key-v1';
+
+// IMPORTANT: Replace this with your deployed Apps Script Web App URL ending in /exec.
+const API_URL='https://script.google.com/macros/s/AKfycbySBubiT4syC514ghKbq77rtoAXDLL3PUMGSwDMd6za_puasJviJhB3znmhQ83PsrPM/exec';
+const API_TIMEOUT_MS=12000;
 
 const state={
   step:0,
@@ -643,13 +647,13 @@ const state={
   settings:{showOutOfStock:false}
 };
 
-let ENDPOINT=localStorage.getItem(ENDPOINT_KEY)||'';
 let ADMIN_KEY=localStorage.getItem(ADMIN_KEY_STORAGE)||'';
 let refreshingStock=false;
 
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
 const money=n=>CONFIG.cur+Math.round(n||0);
+function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 
 function clone(v){return JSON.parse(JSON.stringify(v))}
 function byId(id){return state.stock.find(s=>s.id===id)}
@@ -811,10 +815,10 @@ function renderStringList(host=$('#crossStrings'),query='',which='cross'){
     b.className='string-item '+(state.crossId===s.id?'selected':'');
     b.innerHTML=`
       <div class="string-top">
-        <span class="string-name">${s.brand} ${s.name}</span>
+        <span class="string-name">${escapeHTML(s.brand)} ${escapeHTML(s.name)}</span>
         <span class="price">${money(s.price)}</span>
       </div>
-      <div class="meta">${s.type||''} · ${s.gauge||''} mm · ${s.kg?.[0]||22}–${s.kg?.[1]||25} kg</div>
+      <div class="meta">${escapeHTML(s.type||'')} · ${escapeHTML(s.gauge||'')} mm · ${escapeHTML(s.kg?.[0]||22)}–${escapeHTML(s.kg?.[1]||25)} kg</div>
     `;
     b.onclick=()=>{
       state.crossId=s.id;
@@ -898,7 +902,7 @@ function renderSummary(){
     ['Ready',readyLabel()],
     ['Notes',state.notes||'—']
   ];
-  $('#summary').innerHTML=rows.map(([a,b])=>`<div class="summary-row"><span>${a}</span><strong>${b}</strong></div>`).join('');
+  $('#summary').innerHTML=rows.map(([a,b])=>`<div class="summary-row"><span>${escapeHTML(a)}</span><strong>${escapeHTML(b)}</strong></div>`).join('');
   $('#total').textContent=money(price());
   renderPreview();
 }
@@ -949,7 +953,7 @@ const unitWrap=$('#unitChoices');
   b.innerHTML=`<strong>${u==='kg'?'Kilograms':'Pounds'}</strong>`;
   b.onclick=()=>{
     if(state.unit===u)return;
-    if(u==='lb'){state.mains=roundHalf(state.mains*2.2046);state.cross=roundHalf(state.cross*2.2046)}
+    if(u==='lb'){state.mains=Math.round(state.mains*2.2046);state.cross=Math.round(state.cross*2.2046)}
     else {state.mains=roundHalf(state.mains/2.2046);state.cross=roundHalf(state.cross/2.2046)}
     state.unit=u;
     renderUnitChoices();renderTension();renderPreview();
@@ -968,43 +972,81 @@ $('#readyDate').addEventListener('change',()=>{state.readyDate=$('#readyDate').v
   if(state.step===6)renderSummary();
 }));
 
-async function responseJson(res, label){
-  const raw=await res.text();
-  let out;
-  try{out=JSON.parse(raw)}catch(e){
-    const preview=raw.replace(/\s+/g,' ').slice(0,180);
-    throw new Error(`${label}: expected JSON but received HTTP ${res.status}. Response: ${preview||'(empty)'}`);
-  }
-  if(!res.ok)throw new Error(`${label}: HTTP ${res.status}${out.error?` — ${out.error}`:''}`);
-  if(out&&out.ok===false)throw new Error(`${label}: ${out.error||'The script rejected the request.'}`);
-  return out;
+function apiConfigured(){
+  return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/.test(API_URL.trim());
 }
-function endpointUrl(){
-  if(!ENDPOINT)throw new Error('No web app URL has been saved.');
-  let url;
-  try{url=new URL(ENDPOINT)}catch(e){throw new Error('The URL is not valid. Copy the Web app URL from Deploy → Manage deployments; it should end in /exec.')}
-  if(url.protocol!=='https:'||url.hostname!=='script.google.com'||!url.pathname.includes('/s/')||!url.pathname.endsWith('/exec')){
-    throw new Error('This does not look like a Google Apps Script Web app URL. Use the HTTPS URL from Deploy → Manage deployments, ending in /exec (not /dev or the editor URL).');
-  }
-  return url;
+function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+function jsonp(action,params={}){
+  return new Promise((resolve,reject)=>{
+    if(!apiConfigured()){
+      reject(new Error('The Apps Script URL has not been added to index.html. Replace PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE with your deployed /exec URL.'));
+      return;
+    }
+    const callback='__ahcb_'+Date.now()+'_'+Math.random().toString(36).slice(2,10);
+    const query=new URLSearchParams({action,...params,callback,_:String(Date.now())});
+    const script=document.createElement('script');
+    let settled=false;
+    const cleanup=()=>{
+      clearTimeout(timer);
+      script.remove();
+      try{delete window[callback]}catch(e){window[callback]=undefined}
+    };
+    const timer=setTimeout(()=>{
+      if(settled)return;
+      settled=true;cleanup();
+      reject(new Error('Google Apps Script did not answer the '+action+' request. Check that the deployment is active and set to Anyone.'));
+    },API_TIMEOUT_MS);
+    window[callback]=(data)=>{
+      if(settled)return;
+      settled=true;cleanup();resolve(data);
+    };
+    script.onerror=()=>{
+      if(settled)return;
+      settled=true;cleanup();
+      reject(new Error('Could not load the Google Apps Script response. Check the /exec URL and deployment access.'));
+    };
+    script.src=API_URL+(API_URL.includes('?')?'&':'?')+query.toString();
+    document.head.appendChild(script);
+  });
 }
 async function post(body){
-  const url=endpointUrl();
+  if(!apiConfigured())throw new Error('Add your deployed Google Apps Script /exec URL to the API_URL setting near the top of index.html.');
   const protectedActions=['addString','updateString','updateSettings','replaceStock'];
   const outgoing={...body};
-  if(protectedActions.includes(outgoing.action))outgoing.adminKey=ADMIN_KEY;
-  let res;
-  try{
-    res=await fetch(url.href,{
-      method:'POST',
-      headers:{'Content-Type':'text/plain;charset=UTF-8'},
-      body:JSON.stringify(outgoing),
-      cache:'no-store'
-    });
-  }catch(e){
-    throw new Error(`Could not reach the Apps Script POST endpoint (${e.message||'network/CORS error'}). Check deployment access is set to Anyone and try the /exec URL.`);
+  if(protectedActions.includes(outgoing.action)){
+    if(!ADMIN_KEY)throw new Error('Enter and save the staff key in Reception mode before changing the catalogue.');
+    outgoing.adminKey=ADMIN_KEY;
   }
-  return responseJson(res,`POST ${body.action||'request'}`);
+  const operationId='ah_'+Date.now()+'_'+Math.random().toString(36).slice(2,10);
+  outgoing.operationId=operationId;
+
+  let networkError=null;
+  const sendPromise=fetch(API_URL,{
+    method:'POST',
+    mode:'no-cors',
+    cache:'no-store',
+    redirect:'follow',
+    headers:{'Content-Type':'text/plain;charset=UTF-8'},
+    body:JSON.stringify(outgoing)
+  }).catch(error=>{networkError=error});
+
+  // A no-cors response is intentionally unreadable. The server records this
+  // operation ID, and the JSONP status route gives us a verifiable result.
+  await Promise.race([sendPromise,wait(API_TIMEOUT_MS)]);
+  let lastReadError=null;
+  for(let attempt=0;attempt<12;attempt++){
+    let status=null;
+    try{status=await jsonp('operationStatus',{id:operationId})}
+    catch(error){lastReadError=error}
+    if(status&&status.found){
+      const result=status.result||{};
+      if(result.ok===false)throw new Error(result.error||'Google Apps Script rejected the request.');
+      return result;
+    }
+    await wait(700);
+  }
+  if(networkError)throw new Error('The request could not reach Google Apps Script: '+networkError.message);
+  throw new Error('Google Apps Script did not confirm this change. Make sure API_URL points to the current /exec deployment from the project containing the new Code.gs. '+(lastReadError?'Last check: '+lastReadError.message:''));
 }
 function payload(){
   const m=mainString(),c=crossString();
@@ -1041,7 +1083,7 @@ async function submit(){
     setStep(7);
     toast('Request sent');
   }catch(e){
-    msg.textContent='We could not confirm the request was saved. Please ask reception before submitting again.';
+    msg.textContent='We could not confirm the request was saved: '+(e.message||String(e))+'. Please ask reception before submitting again.';
     msg.classList.remove('hidden');
     console.error(e);
   }finally{
@@ -1057,36 +1099,51 @@ function renderStock(){
   state.stock.filter(s=>(`${s.brand} ${s.name}`).toLowerCase().includes(q)).forEach(s=>{
     const r=document.createElement('div');r.className='stock-row';
     r.innerHTML=`
-      <div><strong>${s.brand} ${s.name}</strong><small>${s.gauge||''} mm · ${money(s.price)} · ${s.available===false?'out of stock':'in stock'}</small>${s.for?`<small style="text-transform:none;letter-spacing:0;line-height:1.45">${s.for.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}</small>`:''}</div>
+      <div><strong>${escapeHTML(s.brand)} ${escapeHTML(s.name)}</strong><small>${escapeHTML(s.gauge||'')} mm · ${money(s.price)} · ${s.available===false?'out of stock':'in stock'}</small>${s.for?`<small style="text-transform:none;letter-spacing:0;line-height:1.45">${escapeHTML(s.for)}</small>`:''}</div>
       <button class="toggle ${s.available!==false?'on':''}" aria-label="Toggle stock"></button>
       <button class="price-btn">€${s.price}</button>`;
     r.querySelector('.toggle').onclick=async()=>{
+      const previous=s.available;
       s.available=s.available===false;
-      persistLocal();renderStock();
-      try{await post({action:'updateString',string:s});$('#stockStatus').textContent='Shared stock updated.'}
-      catch(e){$('#stockStatus').textContent='Saved on this device. Shared stock could not be updated.'}
-      renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
+      try{
+        await post({action:'updateString',string:s});
+        persistLocal();$('#stockStatus').textContent='Shared stock updated in Google Sheets.';
+      }catch(e){
+        s.available=previous;
+        $('#stockStatus').textContent='Stock was not changed: '+(e.message||String(e));
+      }
+      renderStock();renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
     };
     r.querySelector('.price-btn').onclick=async()=>{
       const v=prompt(`Price for ${s.brand} ${s.name}`,s.price);
-      if(v===null||isNaN(v))return;
-      s.price=Math.max(0,Math.round(+v));persistLocal();renderStock();
-      try{await post({action:'updateString',string:s});$('#stockStatus').textContent='Shared price updated.'}
-      catch(e){$('#stockStatus').textContent='Saved on this device. Shared stock could not be updated.'}
-      renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
+      if(v===null||v.trim()===''||isNaN(v))return;
+      const previous=s.price;
+      s.price=Math.max(0,Math.round(+v));
+      try{
+        await post({action:'updateString',string:s});
+        persistLocal();$('#stockStatus').textContent='Shared price updated in Google Sheets.';
+      }catch(e){
+        s.price=previous;
+        $('#stockStatus').textContent='Price was not changed: '+(e.message||String(e));
+      }
+      renderStock();renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
     };
     $('#stockList').appendChild(r);
   });
 }
 $('#stockSearch').oninput=renderStock;
 $('#showOutOfStock').onchange=async()=>{
+  const previous=!$('#showOutOfStock').checked;
   state.settings.showOutOfStock=$('#showOutOfStock').checked;
-  persistLocal();renderCatalog();
   try{
     await post({action:'updateSettings',settings:state.settings});
-    $('#stockStatus').textContent=state.settings.showOutOfStock?'Out-of-stock strings are visible to customers.':'Out-of-stock strings are hidden from customers.';
+    persistLocal();renderCatalog();
+    $('#stockStatus').textContent=state.settings.showOutOfStock?'Out-of-stock strings are visible to customers.':'Out-of-stock strings are hidden completely from customers.';
   }catch(e){
-    $('#stockStatus').textContent='Setting saved on this device, but could not be saved to Google Sheets. Check the staff sync key.';
+    state.settings.showOutOfStock=previous;
+    $('#showOutOfStock').checked=previous;
+    renderCatalog();
+    $('#stockStatus').textContent='Visibility setting was not saved: '+(e.message||String(e));
   }
 };
 $('#staffClose').onclick=()=>$('#staffDrawer').classList.add('hidden');
@@ -1111,22 +1168,25 @@ $('#addString').onclick=async()=>{
     stats:{control:5,spin:5,power:5,comfort:5,durability:5,feel:5},
     for:description,note:''
   };
-  state.stock.push(s);persistLocal();renderStock();renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
-  $('#addForm').classList.add('hidden');
-  ['newBrand','newName','newGauge','newPrice','newLo','newHi','newDescription'].forEach(id=>$('#'+id).value='');
-  try{await post({action:'addString',string:s});$('#stockStatus').textContent='String added and shared.'}
-  catch(e){$('#stockStatus').textContent='String added on this device. Shared stock could not be updated.'}
+  const addButton=$('#addString');addButton.disabled=true;addButton.textContent='Saving…';
+  try{
+    await post({action:'addString',string:s});
+    state.stock.push(s);persistLocal();renderStock();renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
+    $('#addForm').classList.add('hidden');
+    ['newBrand','newName','newGauge','newPrice','newLo','newHi','newDescription'].forEach(id=>$('#'+id).value='');
+    $('#stockStatus').textContent='String added to Google Sheets and shared with all devices.';
+  }catch(e){
+    $('#stockStatus').textContent='String was not added: '+(e.message||String(e));
+  }finally{addButton.disabled=false;addButton.textContent='Add to stock'}
 };
 
 async function refreshSharedStock(){
-  if(!ENDPOINT)return;
   if(refreshingStock)return;
   refreshingStock=true;
   try{
-    const url=endpointUrl();url.searchParams.set('action','getStock');url.searchParams.set('_',String(Date.now()));
-    const r=await fetch(url.href,{cache:'no-store'});
-    const x=await responseJson(r,'Catalogue sync');
-    if(!Array.isArray(x.strings))throw new Error('The endpoint did not return a strings list.');
+    const x=await jsonp('getStock');
+    if(!x||x.ok!==true)throw new Error(x&&x.error?x.error:'The Google Sheets service did not return a valid catalogue.');
+    if(!Array.isArray(x.strings))throw new Error('The linked spreadsheet did not return a strings list.');
     if(x.settings&&typeof x.settings==='object'){
       state.settings={showOutOfStock:x.settings.showOutOfStock===true};
       $('#showOutOfStock').checked=state.settings.showOutOfStock;
@@ -1137,10 +1197,11 @@ async function refreshSharedStock(){
       renderStock();renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
       $('#stockStatus').textContent='Google Sheets catalogue synced.';
     }else{
-      $('#stockStatus').textContent='Connected to Google Sheets. The sheet is empty; publish the current catalogue to initialise it.';
+      $('#stockStatus').textContent='Connected to Google Sheets. The Strings tab is empty; publish the current catalogue to initialise it.';
     }
   }catch(e){
-    $('#stockStatus').textContent='Could not sync Google Sheets; showing the last saved local catalogue.';
+    $('#stockStatus').textContent='Google Sheets sync failed: '+(e.message||String(e))+' Showing the last saved local catalogue.';
+    console.error('Google Sheets catalogue sync failed:',e);
   }finally{refreshingStock=false}
 }
 $('#syncStock').onclick=refreshSharedStock;
@@ -1148,7 +1209,6 @@ window.addEventListener('focus',refreshSharedStock);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSharedStock()});
 setInterval(()=>{if(!document.hidden)refreshSharedStock()},30000);
 
-$('#endpoint').value=ENDPOINT;
 $('#adminKey').value=ADMIN_KEY;
 $('#saveAdminKey').onclick=()=>{
   ADMIN_KEY=$('#adminKey').value.trim();
@@ -1158,56 +1218,35 @@ $('#saveAdminKey').onclick=()=>{
   $('#endpointStatus').textContent=ADMIN_KEY?'Staff sync key saved on this device.':'Staff sync key cleared on this device.';
 };
 $('#publishStock').onclick=async()=>{
-  if(!ENDPOINT){$('#stockStatus').textContent='Configure the Google Apps Script URL first.';return}
   if(!ADMIN_KEY){$('#stockStatus').textContent='Enter and save the staff sync key first.';return}
   if(!confirm('Replace the Google Sheets string catalogue with the catalogue currently loaded on this device?'))return;
   $('#publishStock').disabled=true;
   try{
     await post({action:'replaceStock',strings:state.stock,settings:state.settings});
-    $('#stockStatus').textContent='Catalogue published to Google Sheets. Other devices will refresh automatically.';
+    $('#stockStatus').textContent='Catalogue published to the shared Google Sheet. Other devices will refresh automatically.';
   }catch(e){
-    $('#stockStatus').textContent='Could not publish the catalogue. Check the staff key and Apps Script deployment.';
+    $('#stockStatus').textContent='Could not publish catalogue: '+(e.message||String(e));
   }finally{$('#publishStock').disabled=false}
 };
 function renderEndpoint(){
-  $('#endpointStatus').textContent=ENDPOINT?(ADMIN_KEY?'Endpoint and staff key configured.':'Endpoint configured; staff key not saved on this device.'):'No endpoint configured on this device.';
+  $('#endpointStatus').textContent=apiConfigured()
+    ?(ADMIN_KEY?'API URL configured · staff key saved on this device.':'API URL configured · enter the staff key to edit the shared catalogue.')
+    :'API URL missing · add your Apps Script /exec URL to index.html.';
 }
-$('#endpoint').onchange=()=>{
-  ENDPOINT=$('#endpoint').value.trim();
-  if(ENDPOINT)localStorage.setItem(ENDPOINT_KEY,ENDPOINT);
-  else localStorage.removeItem(ENDPOINT_KEY);
-  renderEndpoint();
-  if(ENDPOINT)refreshSharedStock();
-};
 $('#testEndpoint').onclick=async()=>{
   const btn=$('#testEndpoint');
-  if(!ENDPOINT){$('#endpointStatus').textContent='Paste the endpoint first.';return}
   btn.disabled=true;btn.textContent='Testing…';
   try{
-    const url=endpointUrl();
-    let healthResponse;
-    try{
-      const healthUrl=new URL(url.href);healthUrl.searchParams.set('action','health');healthUrl.searchParams.set('_',String(Date.now()));
-      healthResponse=await fetch(healthUrl.href,{method:'GET',cache:'no-store'});
-    }catch(e){
-      throw new Error(`GET health check could not reach the URL (${e.message||'network/CORS error'}). Confirm the deployment is public (Who has access: Anyone) and that you copied its /exec URL.`);
-    }
-    const health=await responseJson(healthResponse,'GET health check');
-    if(health.ok!==true){
-      const missing=Array.isArray(health.missing)&&health.missing.length?` Missing tabs: ${health.missing.join(', ')}.`:'';
-      throw new Error((health.error||'The deployed script did not pass its health check.')+missing);
-    }
+    const health=await jsonp('health');
+    if(!health||health.ok!==true)throw new Error(health&&health.error?health.error:'The linked spreadsheet did not pass its health check.');
     const result=await post({action:'testConnection'});
     $('#endpointStatus').textContent=`Connection successful · ${health.spreadsheet||result.spreadsheet||'Google Sheet'} · API ${health.version||'version unknown'}.`;
+    $('#stockStatus').textContent='Google Sheets connection successful.';
+    await refreshSharedStock();
   }catch(e){
-    console.error('Apps Script connection test failed:',e);
-    $('#endpointStatus').textContent='Test failed: '+(e.message||String(e));
-  }finally{btn.disabled=false;btn.textContent='Test'}
-};
-$('#copySetup').onclick=()=>{
-  if(!ENDPOINT){toast('Paste the endpoint first');return}
-  const link=location.origin+location.pathname+'#setup='+encodeURIComponent(btoa(ENDPOINT));
-  navigator.clipboard?.writeText(link).then(()=>toast('Setup link copied')).catch(()=>prompt('Copy this setup link:',link));
+    console.error('Google Sheets connection test failed:',e);
+    $('#endpointStatus').textContent='Connection failed: '+(e.message||String(e));
+  }finally{btn.disabled=false;btn.textContent='Test connection'}
 };
 
 function openStaff(){renderStock();renderEndpoint();$('#staffDrawer').classList.remove('hidden')}
@@ -1348,22 +1387,10 @@ function ping(){
 function initStock(){
   const local=loadLocalStock();
   state.stock=local||STRINGS.map(clone);
-  state.settings=loadLocalSettings();
+  state.settings={showOutOfStock:false};
   persistLocal();
 }
-function bootSetup(){
-  const setup=/^#setup=(.+)$/i.exec(location.hash||'');
-  if(setup){
-    try{
-      ENDPOINT=atob(decodeURIComponent(setup[1]));
-      localStorage.setItem(ENDPOINT_KEY,ENDPOINT);
-      history.replaceState(null,'',location.pathname);
-      toast('This device is connected');
-    }catch(e){}
-  }
-}
 (function boot(){
-  bootSetup();
   initStock();
   renderBrands();
   renderCatalog();
