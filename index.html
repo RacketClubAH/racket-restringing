@@ -153,6 +153,7 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
 .catalog-item{width:100%;min-width:0;min-height:154px;border:1px solid var(--pearl);background:var(--white);padding:17px;text-align:left;display:flex;flex-direction:column;align-items:stretch;transition:border-color .18s,background .18s,transform .18s}
 .catalog-item:hover:not(:disabled){border-color:var(--bronze);transform:translateY(-1px)}
 .catalog-item:disabled{cursor:not-allowed;opacity:.62;background:#f0eeeb}
+.catalog-item.unavailable{opacity:.58;background:#f0eeeb;cursor:default}
 .catalog-item .string-top{align-items:flex-start}
 .catalog-item .string-name{font-size:19px;line-height:1.2}
 .catalog-item .price{font-size:15px;font-weight:400}
@@ -266,6 +267,10 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
 .endpoint-box{margin-top:18px;border-top:1px solid var(--pearl);padding-top:16px}
 .endpoint-box .ctl{background:var(--white);border:1px solid var(--pearl);padding:10px}
 .endpoint-status{margin-top:7px;font-size:10px;color:var(--bronze)}
+.stock-visibility{display:flex;align-items:flex-start;gap:10px;margin:14px 0;padding:13px;border:1px solid var(--pearl);background:var(--white);font-size:12px;color:var(--mple)}
+.stock-visibility input{width:17px;height:17px;margin:1px 0 0;accent-color:var(--mple);flex-shrink:0}
+.stock-visibility strong{display:block;font-size:11px;font-weight:400}
+.stock-visibility small{display:block;margin-top:4px;font-size:10px;line-height:1.45;color:rgba(0,48,135,.65)}
 .error{color:#8d4f42;font-size:10px;margin-top:8px}
 @media(max-width:900px){
   .app{grid-template-columns:1fr;min-height:100dvh}
@@ -335,7 +340,7 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
         <div class="step-card">
           <div class="step-no upper">String catalogue</div>
           <h2 class="question title-font">Find the right feel.</h2>
-          <p class="help body-font">Select a string to see the rest of the booking details. Prices are shown upfront, and unavailable strings are marked clearly.</p>
+          <p class="help body-font">Select a string to see the rest of the booking details. Prices are shown upfront, and only strings currently offered by the club are listed.</p>
           <div class="catalog-tools">
             <label class="field"><span>Search strings</span><input class="ctl" id="catalogSearch" placeholder="Search by brand or string name"></label>
           </div>
@@ -344,7 +349,7 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
             <p><strong>Already have your own string?</strong><br>We can restring your racket with customer-supplied string.</p>
             <button class="btn secondary" id="ownStringStart">Use my own · €20</button>
           </div>
-          <p class="small-note body-font">Prices are per racket. Strings marked “Currently unavailable” cannot be selected.</p>
+          <p class="small-note body-font">Prices are per racket. The catalogue is updated by reception.</p>
         </div>
       </section>
 
@@ -398,7 +403,7 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
           <div class="step-card">
             <div class="step-no upper">Step 04 · Tension</div>
             <h2 class="question title-font">How tight?</h2>
-            <p class="help body-font">Use the minus and plus buttons. Choose kilograms or pounds.</p>
+            <p class="help body-font">Adjust the tension in 0.5 increments. Choose kilograms or pounds.</p>
 
             <div class="unit-row" id="unitChoices"></div>
 
@@ -407,16 +412,16 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
                 <label>Mains</label>
                 <div class="tension-val title-font" id="mainsVal"></div>
                 <div class="stepper">
-                  <button type="button" data-tension="mains" data-d="-1" aria-label="Lower mains tension">−</button>
-                  <button type="button" data-tension="mains" data-d="1" aria-label="Raise mains tension">+</button>
+                  <button type="button" data-tension="mains" data-d="-1" aria-label="Lower mains tension by 0.5">−</button>
+                  <button type="button" data-tension="mains" data-d="1" aria-label="Raise mains tension by 0.5">+</button>
                 </div>
               </div>
               <div class="tension-card">
                 <label>Crosses</label>
                 <div class="tension-val title-font" id="crossVal"></div>
                 <div class="stepper">
-                  <button type="button" data-tension="cross" data-d="-1" aria-label="Lower cross tension">−</button>
-                  <button type="button" data-tension="cross" data-d="1" aria-label="Raise cross tension">+</button>
+                  <button type="button" data-tension="cross" data-d="-1" aria-label="Lower crosses tension by 0.5">−</button>
+                  <button type="button" data-tension="cross" data-d="1" aria-label="Raise crosses tension by 0.5">+</button>
                 </div>
               </div>
             </div>
@@ -483,11 +488,16 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
       <input class="ctl" id="stockSearch" placeholder="Search string">
       <button class="btn secondary" id="syncStock">Refresh</button>
     </div>
+    <label class="stock-visibility">
+      <input type="checkbox" id="showOutOfStock">
+      <span><strong>Show out-of-stock strings to customers</strong><small>When switched off, unavailable strings disappear completely from the customer catalogue.</small></span>
+    </label>
     <div class="endpoint-status" id="stockStatus"></div>
     <div class="stock-list" id="stockList"></div>
 
     <div class="staff-actions">
       <button class="btn secondary" id="addToggle">Add a string</button>
+      <button class="btn secondary" id="publishStock">Publish catalogue to Google Sheets</button>
     </div>
 
     <div class="add-form hidden" id="addForm">
@@ -496,8 +506,8 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
         <label class="field"><span>Name</span><input class="ctl" id="newName" placeholder="Poly Tour Pro"></label>
         <label class="field"><span>Gauge (mm)</span><input class="ctl" id="newGauge" placeholder="1.25"></label>
         <label class="field"><span>Price (€)</span><input class="ctl" id="newPrice" type="number" min="0" step="1" placeholder="35"></label>
-        <label class="field"><span>Low tension (kg)</span><input class="ctl" id="newLo" type="number" min="15" max="35" placeholder="22"></label>
-        <label class="field"><span>High tension (kg)</span><input class="ctl" id="newHi" type="number" min="15" max="35" placeholder="25"></label>
+        <label class="field"><span>Low tension (kg)</span><input class="ctl" id="newLo" type="number" min="15" max="35" step="0.5" placeholder="22"></label>
+        <label class="field"><span>High tension (kg)</span><input class="ctl" id="newHi" type="number" min="15" max="35" step="0.5" placeholder="25"></label>
         <label class="field" style="grid-column:1/-1"><span>Customer-facing description</span><textarea class="ctl" id="newDescription" rows="3" placeholder="Describe how the string plays, its feel, spin, control or durability..."></textarea></label>
       </div>
       <div class="staff-actions">
@@ -509,8 +519,10 @@ textarea.ctl{min-height:92px;border:1px solid var(--pearl);padding:11px;resize:v
 
     <div class="endpoint-box">
       <label class="field" style="margin-top:0"><span>Google Apps Script web app URL</span><input class="ctl" id="endpoint" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <label class="field"><span>Staff sync key</span><input class="ctl" id="adminKey" type="password" autocomplete="off" placeholder="Enter the key configured in Apps Script"></label>
       <div class="endpoint-status" id="endpointStatus"></div>
       <div class="staff-actions">
+        <button class="btn secondary" id="saveAdminKey">Save staff key</button>
         <button class="btn secondary" id="testEndpoint">Test</button>
         <button class="btn secondary" id="copySetup">Setup link</button>
       </div>
@@ -607,6 +619,8 @@ const KIND_LABEL={
 const BRANDS_KEYS=Object.keys(BRANDS);
 const ENDPOINT_KEY='ah-restring-endpoint-v3';
 const STOCK_KEY='ah-restring-stock-v3';
+const SETTINGS_KEY='ah-restring-settings-v1';
+const ADMIN_KEY_STORAGE='ah-restring-admin-key-v1';
 
 const state={
   step:0,
@@ -625,10 +639,13 @@ const state={
   ready:'date',
   readyDate:'',
   notes:'',
-  stock:[]
+  stock:[],
+  settings:{showOutOfStock:false}
 };
 
 let ENDPOINT=localStorage.getItem(ENDPOINT_KEY)||'';
+let ADMIN_KEY=localStorage.getItem(ADMIN_KEY_STORAGE)||'';
+let refreshingStock=false;
 
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
@@ -639,9 +656,11 @@ function byId(id){return state.stock.find(s=>s.id===id)}
 function activeStock(){return state.stock.filter(s=>s.available!==false)}
 function mainString(){return byId(state.mainsId)}
 function crossString(){return state.hybrid?byId(state.crossId):mainString()}
+function roundHalf(v){return Math.round((Number(v)||0)*2)/2}
+function cleanNumber(v){return Number.isInteger(v)?String(v):Number(v).toFixed(1).replace(/\.0$/,'')}
 function kgOf(v){return state.unit==='kg'?v:v/2.2046}
 function lbOf(v){return state.unit==='kg'?v*2.2046:v}
-function fmtTension(v){return `${v} ${state.unit}`}
+function fmtTension(v){return `${cleanNumber(v)} ${state.unit}`}
 function jobId(){
   const d=new Date();
   return `AH-RS-${String(d.getFullYear()).slice(2)}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${Math.floor(Math.random()*900)+100}`;
@@ -651,7 +670,16 @@ function toast(msg){
   clearTimeout(window.__toast);window.__toast=setTimeout(()=>t.classList.remove('on'),1900);
 }
 function persistLocal(){
-  try{localStorage.setItem(STOCK_KEY,JSON.stringify(state.stock))}catch(e){}
+  try{
+    localStorage.setItem(STOCK_KEY,JSON.stringify(state.stock));
+    localStorage.setItem(SETTINGS_KEY,JSON.stringify(state.settings));
+  }catch(e){}
+}
+function loadLocalSettings(){
+  try{
+    const x=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null');
+    return x&&typeof x==='object'?{showOutOfStock:x.showOutOfStock===true}:{showOutOfStock:false};
+  }catch(e){return {showOutOfStock:false}}
 }
 function loadLocalStock(){
   try{
@@ -710,7 +738,10 @@ function renderBrands(){
 function renderCatalog(){
   const q=($('#catalogSearch')?.value||'').trim().toLowerCase();
   const host=$('#catalogStrings');
-  const list=state.stock.filter(s=>(`${s.brand} ${s.name} ${s.gauge} ${s.type} ${s.for||''}`).toLowerCase().includes(q));
+  const list=state.stock.filter(s=>
+    (state.settings.showOutOfStock || s.available!==false) &&
+    (`${s.brand} ${s.name} ${s.gauge} ${s.type} ${s.for||''}`).toLowerCase().includes(q)
+  );
   host.innerHTML='';
   if(!list.length){
     host.innerHTML=`<div class="body-font" style="padding:16px;border:1px dashed var(--pearl);font-size:12px;color:rgba(0,48,135,.65)">No strings match your search.</div>`;
@@ -721,7 +752,6 @@ function renderCatalog(){
     const b=document.createElement('button');
     b.type='button';
     b.className='catalog-item';
-    b.disabled=!available;
     const top=document.createElement('div');top.className='string-top';
     const name=document.createElement('span');name.className='string-name';name.textContent=`${s.brand} ${s.name}`;
     const priceEl=document.createElement('span');priceEl.className='price';priceEl.textContent=money(s.price);
@@ -734,6 +764,7 @@ function renderCatalog(){
     action.textContent=available?'Select this string':'Currently unavailable';
     b.append(top,meta,desc,action);
     if(available)b.onclick=()=>startRequestWithString(s.id);
+    else b.classList.add('unavailable');
     host.appendChild(b);
   });
 }
@@ -801,8 +832,9 @@ function renderSetup(){
   if(state.hybrid)renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
 }
 function tensionStep(v,d){
-  const step=state.unit==='kg'?1:1;
-  return Math.max(state.unit==='kg'?16:35,Math.min(state.unit==='kg'?32:70,v+d*step));
+  const min=state.unit==='kg'?16:35;
+  const max=state.unit==='kg'?32:70;
+  return Math.max(min,Math.min(max,roundHalf(v+d*0.5)));
 }
 function renderTension(){
   $('#mainsVal').textContent=fmtTension(state.mains);
@@ -917,8 +949,8 @@ const unitWrap=$('#unitChoices');
   b.innerHTML=`<strong>${u==='kg'?'Kilograms':'Pounds'}</strong>`;
   b.onclick=()=>{
     if(state.unit===u)return;
-    if(u==='lb'){state.mains=Math.round(state.mains*2.2046);state.cross=Math.round(state.cross*2.2046)}
-    else {state.mains=Math.round(state.mains/2.2046);state.cross=Math.round(state.cross/2.2046)}
+    if(u==='lb'){state.mains=roundHalf(state.mains*2.2046);state.cross=roundHalf(state.cross*2.2046)}
+    else {state.mains=roundHalf(state.mains/2.2046);state.cross=roundHalf(state.cross/2.2046)}
     state.unit=u;
     renderUnitChoices();renderTension();renderPreview();
   };
@@ -936,18 +968,43 @@ $('#readyDate').addEventListener('change',()=>{state.readyDate=$('#readyDate').v
   if(state.step===6)renderSummary();
 }));
 
-async function post(body){
-  if(!ENDPOINT)throw new Error('No endpoint configured');
-  const res=await fetch(ENDPOINT,{
-    method:'POST',
-    headers:{'Content-Type':'text/plain;charset=UTF-8'},
-    body:JSON.stringify(body)
-  });
-  if(!res.ok)throw new Error('Server returned '+res.status);
-  let out={};
-  try{out=JSON.parse(await res.text())}catch(e){}
-  if(out.ok===false)throw new Error(out.error||'Request rejected');
+async function responseJson(res, label){
+  const raw=await res.text();
+  let out;
+  try{out=JSON.parse(raw)}catch(e){
+    const preview=raw.replace(/\s+/g,' ').slice(0,180);
+    throw new Error(`${label}: expected JSON but received HTTP ${res.status}. Response: ${preview||'(empty)'}`);
+  }
+  if(!res.ok)throw new Error(`${label}: HTTP ${res.status}${out.error?` — ${out.error}`:''}`);
+  if(out&&out.ok===false)throw new Error(`${label}: ${out.error||'The script rejected the request.'}`);
   return out;
+}
+function endpointUrl(){
+  if(!ENDPOINT)throw new Error('No web app URL has been saved.');
+  let url;
+  try{url=new URL(ENDPOINT)}catch(e){throw new Error('The URL is not valid. Copy the Web app URL from Deploy → Manage deployments; it should end in /exec.')}
+  if(url.protocol!=='https:'||url.hostname!=='script.google.com'||!url.pathname.includes('/s/')||!url.pathname.endsWith('/exec')){
+    throw new Error('This does not look like a Google Apps Script Web app URL. Use the HTTPS URL from Deploy → Manage deployments, ending in /exec (not /dev or the editor URL).');
+  }
+  return url;
+}
+async function post(body){
+  const url=endpointUrl();
+  const protectedActions=['addString','updateString','updateSettings','replaceStock'];
+  const outgoing={...body};
+  if(protectedActions.includes(outgoing.action))outgoing.adminKey=ADMIN_KEY;
+  let res;
+  try{
+    res=await fetch(url.href,{
+      method:'POST',
+      headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify(outgoing),
+      cache:'no-store'
+    });
+  }catch(e){
+    throw new Error(`Could not reach the Apps Script POST endpoint (${e.message||'network/CORS error'}). Check deployment access is set to Anyone and try the /exec URL.`);
+  }
+  return responseJson(res,`POST ${body.action||'request'}`);
 }
 function payload(){
   const m=mainString(),c=crossString();
@@ -1022,6 +1079,16 @@ function renderStock(){
   });
 }
 $('#stockSearch').oninput=renderStock;
+$('#showOutOfStock').onchange=async()=>{
+  state.settings.showOutOfStock=$('#showOutOfStock').checked;
+  persistLocal();renderCatalog();
+  try{
+    await post({action:'updateSettings',settings:state.settings});
+    $('#stockStatus').textContent=state.settings.showOutOfStock?'Out-of-stock strings are visible to customers.':'Out-of-stock strings are hidden from customers.';
+  }catch(e){
+    $('#stockStatus').textContent='Setting saved on this device, but could not be saved to Google Sheets. Check the staff sync key.';
+  }
+};
 $('#staffClose').onclick=()=>$('#staffDrawer').classList.add('hidden');
 $('#staffDrawer').addEventListener('click',e=>{if(e.target===$('#staffDrawer'))$('#staffDrawer').classList.add('hidden')});
 $('#addToggle').onclick=()=>$('#addForm').classList.toggle('hidden');
@@ -1052,39 +1119,90 @@ $('#addString').onclick=async()=>{
 };
 
 async function refreshSharedStock(){
-  if(!ENDPOINT){$('#stockStatus').textContent='No shared endpoint configured; using local stock.';return}
+  if(!ENDPOINT)return;
+  if(refreshingStock)return;
+  refreshingStock=true;
   try{
-    const r=await fetch(ENDPOINT+'?action=getStock',{cache:'no-store'});
-    if(!r.ok)throw new Error(r.status);
-    const x=await r.json();
-    if(Array.isArray(x.strings)){
-      state.stock=x.strings;persistLocal();renderStock();renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
-      $('#stockStatus').textContent='Shared stock refreshed.';
+    const url=endpointUrl();url.searchParams.set('action','getStock');url.searchParams.set('_',String(Date.now()));
+    const r=await fetch(url.href,{cache:'no-store'});
+    const x=await responseJson(r,'Catalogue sync');
+    if(!Array.isArray(x.strings))throw new Error('The endpoint did not return a strings list.');
+    if(x.settings&&typeof x.settings==='object'){
+      state.settings={showOutOfStock:x.settings.showOutOfStock===true};
+      $('#showOutOfStock').checked=state.settings.showOutOfStock;
+      persistLocal();
+    }
+    if(x.strings.length){
+      state.stock=x.strings;persistLocal();
+      renderStock();renderCatalog();renderStringList($('#crossStrings'),$('#crossSearch').value,'cross');
+      $('#stockStatus').textContent='Google Sheets catalogue synced.';
     }else{
-      throw new Error('Invalid stock response');
+      $('#stockStatus').textContent='Connected to Google Sheets. The sheet is empty; publish the current catalogue to initialise it.';
     }
   }catch(e){
-    $('#stockStatus').textContent='Could not refresh shared stock; local stock is still available.';
-  }
+    $('#stockStatus').textContent='Could not sync Google Sheets; showing the last saved local catalogue.';
+  }finally{refreshingStock=false}
 }
 $('#syncStock').onclick=refreshSharedStock;
+window.addEventListener('focus',refreshSharedStock);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSharedStock()});
+setInterval(()=>{if(!document.hidden)refreshSharedStock()},30000);
 
 $('#endpoint').value=ENDPOINT;
+$('#adminKey').value=ADMIN_KEY;
+$('#saveAdminKey').onclick=()=>{
+  ADMIN_KEY=$('#adminKey').value.trim();
+  if(ADMIN_KEY)localStorage.setItem(ADMIN_KEY_STORAGE,ADMIN_KEY);
+  else localStorage.removeItem(ADMIN_KEY_STORAGE);
+  renderEndpoint();
+  $('#endpointStatus').textContent=ADMIN_KEY?'Staff sync key saved on this device.':'Staff sync key cleared on this device.';
+};
+$('#publishStock').onclick=async()=>{
+  if(!ENDPOINT){$('#stockStatus').textContent='Configure the Google Apps Script URL first.';return}
+  if(!ADMIN_KEY){$('#stockStatus').textContent='Enter and save the staff sync key first.';return}
+  if(!confirm('Replace the Google Sheets string catalogue with the catalogue currently loaded on this device?'))return;
+  $('#publishStock').disabled=true;
+  try{
+    await post({action:'replaceStock',strings:state.stock,settings:state.settings});
+    $('#stockStatus').textContent='Catalogue published to Google Sheets. Other devices will refresh automatically.';
+  }catch(e){
+    $('#stockStatus').textContent='Could not publish the catalogue. Check the staff key and Apps Script deployment.';
+  }finally{$('#publishStock').disabled=false}
+};
 function renderEndpoint(){
-  $('#endpointStatus').textContent=ENDPOINT?'Endpoint configured.':'No endpoint configured on this device.';
+  $('#endpointStatus').textContent=ENDPOINT?(ADMIN_KEY?'Endpoint and staff key configured.':'Endpoint configured; staff key not saved on this device.'):'No endpoint configured on this device.';
 }
 $('#endpoint').onchange=()=>{
   ENDPOINT=$('#endpoint').value.trim();
   if(ENDPOINT)localStorage.setItem(ENDPOINT_KEY,ENDPOINT);
   else localStorage.removeItem(ENDPOINT_KEY);
   renderEndpoint();
+  if(ENDPOINT)refreshSharedStock();
 };
 $('#testEndpoint').onclick=async()=>{
+  const btn=$('#testEndpoint');
   if(!ENDPOINT){$('#endpointStatus').textContent='Paste the endpoint first.';return}
+  btn.disabled=true;btn.textContent='Testing…';
   try{
-    await post({action:'testConnection',jobId:'TEST-'+Date.now(),name:'TEST — please delete',telephone:'',date:new Date().toISOString(),racquet:'Wilson',string:'Own String',mainsString:'Own String',crossString:'',mainsTension:24,crossTension:23,tension:'24/23 kg',unit:'kg',readyBy:'',amount:0,status:false,notes:'endpoint test'});
-    $('#endpointStatus').textContent='Test request sent successfully.';
-  }catch(e){$('#endpointStatus').textContent='Test failed. Check the web app URL and deployment.'}
+    const url=endpointUrl();
+    let healthResponse;
+    try{
+      const healthUrl=new URL(url.href);healthUrl.searchParams.set('action','health');healthUrl.searchParams.set('_',String(Date.now()));
+      healthResponse=await fetch(healthUrl.href,{method:'GET',cache:'no-store'});
+    }catch(e){
+      throw new Error(`GET health check could not reach the URL (${e.message||'network/CORS error'}). Confirm the deployment is public (Who has access: Anyone) and that you copied its /exec URL.`);
+    }
+    const health=await responseJson(healthResponse,'GET health check');
+    if(health.ok!==true){
+      const missing=Array.isArray(health.missing)&&health.missing.length?` Missing tabs: ${health.missing.join(', ')}.`:'';
+      throw new Error((health.error||'The deployed script did not pass its health check.')+missing);
+    }
+    const result=await post({action:'testConnection'});
+    $('#endpointStatus').textContent=`Connection successful · ${health.spreadsheet||result.spreadsheet||'Google Sheet'} · API ${health.version||'version unknown'}.`;
+  }catch(e){
+    console.error('Apps Script connection test failed:',e);
+    $('#endpointStatus').textContent='Test failed: '+(e.message||String(e));
+  }finally{btn.disabled=false;btn.textContent='Test'}
 };
 $('#copySetup').onclick=()=>{
   if(!ENDPOINT){toast('Paste the endpoint first');return}
@@ -1230,6 +1348,7 @@ function ping(){
 function initStock(){
   const local=loadLocalStock();
   state.stock=local||STRINGS.map(clone);
+  state.settings=loadLocalSettings();
   persistLocal();
 }
 function bootSetup(){
@@ -1255,6 +1374,7 @@ function bootSetup(){
   const todayString=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
   $('#readyDate').min=todayString;
   draw();renderPreview();renderEndpoint();
+  $('#showOutOfStock').checked=state.settings.showOutOfStock===true;
   refreshSharedStock();
 })();
 </script>
